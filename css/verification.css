@@ -1,0 +1,379 @@
+/* ═══════════════════════════════════════════════════════
+   VERIFICATION — Levels, Badges, Scanner UI
+   Tema editorial oscuro · Fondo #0a0a0a · Lima #c8f060
+   ═══════════════════════════════════════════════════════ */
+
+/* ── Scanner Overlay ──────────────────────────── */
+.scanner-overlay {
+    position: fixed; inset: 0;
+    background: rgba(0,0,0,0.85);
+    backdrop-filter: blur(10px);
+    display: flex; align-items: center; justify-content: center;
+    z-index: 10000;
+    padding: 1rem;
+    animation: fadeOverlay 0.2s ease;
+}
+.scanner-box {
+    background: #111;
+    border: 1px solid #2a2a2a;
+    border-radius: 1.25rem;
+    max-width: 480px;
+    width: 100%;
+    padding: 1.5rem;
+    position: relative;
+    box-shadow: 0 40px 80px rgba(0,0,0,0.8);
+    animation: slideUp 0.22s ease;
+}
+.scanner-box video {
+    width: 100%;
+    border-radius: 0.875rem;
+    background: #000;
+    min-height: 240px;
+    object-fit: cover;
+}
+.scanner-box h3 {
+    margin: 0 0 0.75rem;
+    text-align: center;
+    font-family: 'Playfair Display', Georgia, serif;
+    color: #f0ede6;
+    font-size: 1.1rem;
+}
+.scanner-box .scanner-hint {
+    text-align: center;
+    margin: 0.75rem 0 0;
+    font-size: 0.85rem;
+    color: #3a3a3a;
+}
+.scanner-box .scanner-status {
+    text-align: center;
+    font-weight: 600;
+    margin: 0.5rem 0;
+    min-height: 1.5em;
+    color: #5a5a5a;
+}
+.scanner-close {
+    position: absolute;
+    top: 0.75rem;
+    right: 0.75rem;
+    width: 32px; height: 32px;
+    border: 1px solid #1e1e1e;
+    background: #161616;
+    border-radius: 50%;
+    cursor: pointer;
+    font-size: 1.1rem;
+    display: flex; align-items: center; justify-content: center;
+    color: #5a5a5a;
+    transition: border-color 0.2s, color 0.2s;
+}
+.scanner-close:hover { border-color: #c8f060; color: #c8f060; }
+
+/* ── Face Scan Preview ──────────────────────────── */
+.scanner-preview {
+    width: 120px; height: 120px;
+    border-radius: 50%;
+    object-fit: cover;
+    display: block;
+    margin: 0.75rem auto;
+    border: 3px solid #c8f060;
+}
+
+/* ── Detection Box ──────────────────────────── */
+.detection-box {
+    position: absolute;
+    border: 2px dashed #c8f060;
+    border-radius: 8px;
+    pointer-events: none;
+    transition: all 0.1s;
+}
+.detection-box.mismatch { border-color: #ef4444; }
+
+/* ── Scanner Buttons (dentro del scanner-box) ──── */
+.scanner-box .btn-primary {
+    background: #c8f060; color: #0a0a0a;
+    font-weight: 700;
+}
+.scanner-box .btn-primary:hover { background: #d4f47a; transform: translateY(-2px); }
+.scanner-box .btn-secondary {
+    background: #161616; color: #f0ede6;
+    border: 1px solid #2a2a2a;
+}
+.scanner-box .btn-secondary:hover { background: #1e1e1e; transform: translateY(-2px); }
+
+/* ── Verification Panel (card estilo profile) ──── */
+.verif-panel {
+    margin: 1.5rem 0;
+    border: 1px solid #1e1e1e;
+    border-radius: 1rem;
+    overflow: hidden;
+    background: #111;
+    position: relative;
+}
+.verif-panel::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 2px;
+    background: linear-gradient(90deg, #c8f060, rgba(200,240,96,0.2), transparent);
+    pointer-events: none;
+}
+
+.verif-panel-header {
+    padding: 1.25rem 1.5rem;
+    background: #111;
+    border-bottom: 1px solid #1a1a1a;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+}
+.verif-panel-header h3 {
+    margin: 0;
+    font-family: 'Playfair Display', Georgia, serif;
+    font-size: 1.1rem;
+    font-weight: 700;
+    color: #f0ede6;
+    letter-spacing: -0.01em;
+}
+
+.verif-panel-body {
+    padding: 1.5rem;
+}
+
+/* ── Nivel actual info ──────────────────────── */
+.verif-current-level {
+    margin: 0 0 1rem;
+    font-size: 0.82rem;
+    color: #5a5a5a;
+    line-height: 1.5;
+}
+.verif-current-level strong {
+    color: #f0ede6;
+    font-weight: 600;
+}
+
+/* ── Level Steps ──────────────────────────── */
+.verif-steps {
+    display: flex;
+    flex-direction: column;
+    gap: 0.65rem;
+}
+
+.verif-step {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.85rem;
+    padding: 0.85rem 1rem;
+    border-radius: 0.875rem;
+    background: #0e0e0e;
+    border: 1px solid #1e1e1e;
+    transition: border-color 0.2s, opacity 0.2s;
+}
+.verif-step:hover { border-color: #2a2a2a; }
+
+.verif-step.completed {
+    background: rgba(200,240,96,0.03);
+    border-color: rgba(200,240,96,0.12);
+}
+.verif-step.completed:hover { border-color: rgba(200,240,96,0.25); }
+
+.verif-step.active {
+    background: rgba(56,189,248,0.04);
+    border-color: rgba(56,189,248,0.2);
+}
+.verif-step.active:hover { border-color: rgba(56,189,248,0.35); }
+
+.verif-step.locked {
+    opacity: 0.4;
+}
+.verif-step.locked:hover { border-color: #1e1e1e; }
+
+/* ── Step icon ──────────────────────────── */
+.verif-step-icon {
+    width: 36px; height: 36px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.95rem;
+    flex-shrink: 0;
+    background: #161616;
+    color: #3a3a3a;
+    border: 1px solid #2a2a2a;
+}
+.verif-step.completed .verif-step-icon {
+    background: rgba(200,240,96,0.1);
+    color: #c8f060;
+    border-color: rgba(200,240,96,0.2);
+}
+.verif-step.active .verif-step-icon {
+    background: rgba(56,189,248,0.1);
+    color: #38bdf8;
+    border-color: rgba(56,189,248,0.2);
+}
+
+/* ── Step info ──────────────────────────── */
+.verif-step-info {
+    flex: 1;
+    min-width: 0;
+}
+.verif-step-info h4 {
+    margin: 0;
+    font-family: 'DM Sans', system-ui, sans-serif;
+    font-size: 0.88rem;
+    font-weight: 600;
+    color: #f0ede6;
+}
+.verif-step-info p {
+    margin: 0.15rem 0 0;
+    font-size: 0.78rem;
+    color: #3a3a3a;
+    line-height: 1.4;
+}
+
+/* ── Step action ──────────────────────────── */
+.verif-step-action {
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+}
+
+.verif-step-done {
+    font-size: 0.72rem;
+    font-weight: 600;
+    color: #c8f060;
+    font-family: 'DM Mono', monospace;
+    white-space: nowrap;
+}
+.verif-step-locked {
+    font-size: 0.72rem;
+    color: #3a3a3a;
+    font-family: 'DM Mono', monospace;
+    white-space: nowrap;
+}
+.verif-step-pending {
+    font-size: 0.72rem;
+    color: #38bdf8;
+    font-family: 'DM Mono', monospace;
+    white-space: nowrap;
+}
+
+/* Scan button inside steps */
+.verif-step .btn-scan {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.45rem 1rem;
+    border-radius: 6px;
+    font-size: 0.78rem;
+    font-weight: 700;
+    font-family: 'DM Sans', system-ui, sans-serif;
+    border: none;
+    cursor: pointer;
+    transition: transform 0.15s, opacity 0.15s, background 0.18s;
+    white-space: nowrap;
+    background: #c8f060;
+    color: #0a0a0a;
+}
+.verif-step .btn-scan:hover { background: #d4f47a; transform: translateY(-2px); }
+
+/* ── Level Badge (in profile header, cards) ──── */
+.level-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    font-family: 'DM Mono', monospace;
+    font-size: 0.65rem;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    padding: 0.15rem 0.5rem;
+    border-radius: 6px;
+    white-space: nowrap;
+    vertical-align: middle;
+}
+.level-badge.l0 {
+    background: transparent;
+    color: #3a3a3a;
+}
+.level-badge.l1 {
+    background: rgba(194,65,12,0.1);
+    color: #f97316;
+    border: 1px solid rgba(194,65,12,0.2);
+}
+.level-badge.l2 {
+    background: rgba(21,128,61,0.1);
+    color: #22c55e;
+    border: 1px solid rgba(21,128,61,0.2);
+}
+.level-badge.l3 {
+    background: rgba(29,78,216,0.1);
+    color: #3b82f6;
+    border: 1px solid rgba(29,78,216,0.2);
+}
+.level-badge.l4 {
+    background: rgba(109,40,217,0.1);
+    color: #a78bfa;
+    border: 1px solid rgba(109,40,217,0.2);
+}
+.level-badge.l5 {
+    background: rgba(161,98,7,0.1);
+    color: #fbbf24;
+    border: 1px solid rgba(161,98,7,0.2);
+}
+
+/* ── Disabled verif text (company) ──────────── */
+.verif-disabled {
+    font-size: 0.85rem;
+    color: #3a3a3a;
+    font-style: italic;
+}
+
+/* ── QR Data Display ──────────────────────────── */
+.qr-data-display {
+    margin-top: 0.75rem;
+    padding: 0.75rem;
+    background: #0e0e0e;
+    border: 1px solid #1e1e1e;
+    border-radius: 0.5rem;
+    font-size: 0.78rem;
+    font-family: 'DM Mono', monospace;
+    line-height: 1.5;
+    color: #5a5a5a;
+}
+.qr-data-display .match-ok { color: #22c55e; }
+.qr-data-display .match-fail { color: #ef4444; }
+
+/* ── OCR Text Preview ──────────────────────────── */
+.ocr-preview {
+    margin-top: 0.75rem;
+    padding: 0.75rem;
+    background: #0e0e0e;
+    border: 1px solid #1e1e1e;
+    border-radius: 0.5rem;
+    font-size: 0.78rem;
+    line-height: 1.4;
+    max-height: 200px;
+    overflow-y: auto;
+    white-space: pre-wrap;
+    word-break: break-word;
+    color: #5a5a5a;
+}
+
+/* ── Animations ──────────────────────────── */
+@keyframes slideUp {
+    from { opacity: 0; transform: translateY(24px); }
+    to   { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes fadeOverlay {
+    from { opacity: 0; }
+    to   { opacity: 1; }
+}
+
+/* ── Responsive ──────────────────────────── */
+@media (max-width: 640px) {
+    .scanner-box { padding: 1.25rem; border-radius: 1rem; }
+    .verif-panel-header { padding: 1rem 1.25rem; }
+    .verif-panel-body   { padding: 1.25rem; }
+    .verif-step { padding: 0.75rem; gap: 0.65rem; }
+    .verif-step .btn-scan { font-size: 0.72rem; padding: 0.35rem 0.75rem; }
+}
