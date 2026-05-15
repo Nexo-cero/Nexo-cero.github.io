@@ -1,0 +1,151 @@
+
+# TestSprite AI Testing Report (MCP)
+
+---
+
+## 1️⃣ Document Metadata
+- **Project Name:** BoscasExpress (boscasexpress)
+- **Date:** 2026-05-11
+- **Prepared by:** TestSprite AI Team
+
+---
+
+## 2️⃣ Requirement Validation Summary
+
+### Requirement: User Registration & Authentication
+- **Description:** Users can register with email/password, receive a 6-digit verification code, verify their email, and log in with valid credentials to receive a JWT.
+
+#### Test TC001 — POST /api/register — User registration with email verification
+- **Test Code:** [TC001_post_api_register_user_registration_with_email_verification.py](./TC001_post_api_register_user_registration_with_email_verification.py)
+- **Test Error:** N/A
+- **Test Visualization and Result:** https://www.testsprite.com/dashboard/mcp/tests/a6325694-ebd1-4ce8-8086-ffa488615b25/494baf1f-ad4f-4984-9447-1f22912b09b8
+- **Status:** ✅ Passed
+- **Severity:** CRITICAL
+- **Analysis / Findings:** Registration endpoint responds correctly with expected status code and returns user email and verification confirmation in the response body.
+
+---
+
+#### Test TC002 — POST /api/verify-email — Email verification process
+- **Test Code:** [TC002_post_api_verify_email_email_verification_process.py](./TC002_post_api_verify_email_email_verification_process.py)
+- **Test Error:** `ProxyError: Unable to connect to proxy` — TestSprite cloud runner could not establish a tunnel to the local server at localhost:3000.
+- **Test Visualization and Result:** https://www.testsprite.com/dashboard/mcp/tests/a6325694-ebd1-4ce8-8086-ffa488615b25/e77dd816-bff3-4951-88b3-88dcb7bd6314
+- **Status:** ❌ Failed
+- **Severity:** HIGH
+- **Analysis / Findings:** The test executed from TestSprite's cloud environment failed due to a proxy tunnel connectivity issue, not an application bug. The server was running locally but unreachable via the tunnel. Manual testing of the verify-email endpoint is recommended.
+
+---
+
+#### Test TC003 — POST /api/resend-code — Resend email verification code
+- **Test Code:** [TC003_post_api_resend_code_resend_email_verification_code.py](./TC003_post_api_resend_code_resend_email_verification_code.py)
+- **Test Error:** N/A
+- **Test Visualization and Result:** https://www.testsprite.com/dashboard/mcp/tests/a6325694-ebd1-4ce8-8086-ffa488615b25/e3975789-0166-4531-8976-4a8a2745c3fe
+- **Status:** ✅ Passed
+- **Severity:** HIGH
+- **Analysis / Findings:** Resend-code endpoint returns 200 with a success message. Works correctly.
+
+---
+
+#### Test TC004 — POST /api/login — User login with valid credentials
+- **Test Code:** [TC004_post_api_login_user_login_with_valid_credentials.py](./TC004_post_api_login_user_login_with_valid_credentials.py)
+- **Test Error:** `ProxyError: Unable to connect to proxy`
+- **Test Visualization and Result:** https://www.testsprite.com/dashboard/mcp/tests/a6325694-ebd1-4ce8-8086-ffa488615b25/13c1a159-5f03-49a8-b45a-2a88ccacb1dd
+- **Status:** ❌ Failed
+- **Severity:** CRITICAL
+- **Analysis / Findings:** Same proxy tunnel connectivity issue as TC002. Cannot confirm login endpoint behavior from cloud tests.
+
+---
+
+### Requirement: Authenticated User Profile Management
+- **Description:** Authenticated users can view their profile, update their role, and delete their account.
+
+#### Test TC005 — GET /api/me — Get authenticated user profile
+- **Test Code:** [TC005_get_api_me_get_authenticated_user_profile.py](./TC005_get_api_me_get_authenticated_user_profile.py)
+- **Test Error:** `ProxyError: Unable to connect to proxy`
+- **Test Visualization and Result:** https://www.testsprite.com/dashboard/mcp/tests/a6325694-ebd1-4ce8-8086-ffa488615b25/acaf18b2-8860-4bd5-8fe6-e9711dc6c22e
+- **Status:** ❌ Failed
+- **Severity:** HIGH
+- **Analysis / Findings:** Requires login step first, which also failed due to proxy. Cannot validate profile endpoint from cloud tests.
+
+---
+
+#### Test TC006 — PUT /api/me/role — Update user role
+- **Test Code:** [TC006_put_api_me_role_update_user_role.py](./TC006_put_api_me_role_update_user_role.py)
+- **Test Error:** `ProxyError: Unable to connect to proxy`
+- **Test Visualization and Result:** https://www.testsprite.com/dashboard/mcp/tests/a6325694-ebd1-4ce8-8086-ffa488615b25/eb6c7ccb-ad4d-48cb-bed9-106c24913d09
+- **Status:** ❌ Failed
+- **Severity:** HIGH
+- **Analysis / Findings:** Same connectivity issue. Role update cannot be validated from cloud tests.
+
+---
+
+#### Test TC007 — DELETE /api/me — Delete authenticated user account
+- **Test Code:** [TC007_delete_api_me_delete_authenticated_user_account.py](./TC007_delete_api_me_delete_authenticated_user_account.py)
+- **Test Error:** `ProxyError: Unable to connect to proxy`
+- **Test Visualization and Result:** https://www.testsprite.com/dashboard/mcp/tests/a6325694-ebd1-4ce8-8086-ffa488615b25/696a445d-7840-464b-a617-4a57575e7a04
+- **Status:** ❌ Failed
+- **Severity:** HIGH
+- **Analysis / Findings:** Same connectivity issue. Account deletion cannot be validated from cloud tests.
+
+---
+
+### Requirement: Public Endpoints
+- **Description:** Some endpoints are publicly accessible without authentication (workers directory, platform statistics).
+
+#### Test TC008 — GET /api/workers — Get public workers directory
+- **Test Code:** [TC008_get_api_workers_get_public_workers_directory.py](./TC008_get_api_workers_get_public_workers_directory.py)
+- **Test Error:** `ProxyError: Unable to connect to proxy`
+- **Test Visualization and Result:** https://www.testsprite.com/dashboard/mcp/tests/a6325694-ebd1-4ce8-8086-ffa488615b25/2be62bec-ae8a-4163-a97e-8a7a3e3257cf
+- **Status:** ❌ Failed
+- **Severity:** MEDIUM
+- **Analysis / Findings:** Public endpoint failed due to proxy tunnel issue, not an application bug.
+
+---
+
+#### Test TC010 — GET /api/stats — Get public platform statistics
+- **Test Code:** [TC010_get_api_stats_get_public_platform_statistics.py](./TC010_get_api_stats_get_public_platform_statistics.py)
+- **Test Error:** `ProxyError: Unable to connect to proxy`
+- **Test Visualization and Result:** https://www.testsprite.com/dashboard/mcp/tests/a6325694-ebd1-4ce8-8086-ffa488615b25/06c7a97a-e094-4d58-927b-9c851fdbe522
+- **Status:** ❌ Failed
+- **Severity:** MEDIUM
+- **Analysis / Findings:** Public endpoint failed due to proxy tunnel issue, not an application bug.
+
+---
+
+### Requirement: Job Requests
+- **Description:** Authenticated users can create new job requests.
+
+#### Test TC009 — POST /api/requests — Create new job request
+- **Test Code:** [TC009_post_api_requests_create_new_job_request.py](./TC009_post_api_requests_create_new_job_request.py)
+- **Test Error:** `ProxyError: Unable to connect to proxy`
+- **Test Visualization and Result:** https://www.testsprite.com/dashboard/mcp/tests/a6325694-ebd1-4ce8-8086-ffa488615b25/84ebd8a0-4c00-4b44-b8bf-f946662d87f1
+- **Status:** ❌ Failed
+- **Severity:** HIGH
+- **Analysis / Findings:** Requires login step first, which also failed due to proxy. Cannot validate job request creation from cloud tests.
+
+---
+
+## 3️⃣ Coverage & Matching Metrics
+
+| Requirement                        | Total Tests | ✅ Passed | ❌ Failed |
+|------------------------------------|-------------|-----------|-----------|
+| User Registration & Authentication | 4           | 2         | 2         |
+| User Profile Management            | 3           | 0         | 3         |
+| Public Endpoints                   | 2           | 0         | 2         |
+| Job Requests                       | 1           | 0         | 1         |
+| **Total**                          | **10**      | **2**     | **8**     |
+
+- **20% of tests passed**
+
+---
+
+## 4️⃣ Key Gaps / Risks
+
+> **20% of tests passed (2/10).**
+>
+> **Risks:**
+> 1. **Proxy tunnel instability** — 8/10 failures are caused by TestSprite's cloud tunnel (`proxy.tun.testsprite.com`) being unable to reach the local server at `localhost:3000`. This is an infrastructure connectivity issue, not application bugs. The server was confirmed running with active Node processes.
+> 2. **Tests that did run (TC001, TC003) passed successfully** — indicating the core registration and resend-code endpoints work as expected.
+> 3. **Endpoints requiring authentication could not be validated** — TC004 through TC007 and TC009 all depend on a successful login step, which could not be tested due to the tunnel failure.
+> 4. **No client-side (frontend) testing was performed** — the current test plan covers only backend API endpoints.
+>
+> **Recommendation:** Run tests locally using curl, Postman, or a local test script to validate all endpoints bypassing the proxy tunnel.

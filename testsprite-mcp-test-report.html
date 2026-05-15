@@ -1,0 +1,66 @@
+import requests
+
+BASE_URL = "http://localhost:3000"
+LOGIN_ENDPOINT = "/api/login"
+REQUESTS_ENDPOINT = "/api/requests"
+TIMEOUT = 30
+
+def test_post_api_requests_create_new_job_request():
+    login_payload = {
+        "email": "admin@boscasexpress.com",
+        "password": "1234"
+    }
+    # Authenticate and get JWT token
+    resp_login = requests.post(
+        BASE_URL + LOGIN_ENDPOINT,
+        json=login_payload,
+        timeout=TIMEOUT
+    )
+    assert resp_login.status_code == 200, f"Login failed: {resp_login.text}"
+    login_data = resp_login.json()
+    token = login_data.get("token")
+    assert token, "No token returned in login response"
+
+    headers = {
+        "Authorization": f"Bearer {token}",
+        "Content-Type": "application/json"
+    }
+
+    # Extended payload including likely required fields
+    job_request_payload = {
+        "title": "Test Job Request",
+        "description": "This is a test job request created during testing.",
+        "location": "Bocas del Toro",
+        "salary": 500,
+        "category": "General",
+        "date": "2024-07-01",
+        "duration": "8 hours"
+    }
+
+    created_request_id = None
+    try:
+        resp_create = requests.post(
+            BASE_URL + REQUESTS_ENDPOINT,
+            json=job_request_payload,
+            headers=headers,
+            timeout=TIMEOUT
+        )
+        assert resp_create.status_code == 201 or resp_create.status_code == 200, f"Failed to create job request: {resp_create.text}"
+        created_data = resp_create.json()
+        created_request_id = created_data.get("id") or created_data.get("_id")
+        assert created_request_id, "Created job request missing id"
+        # Further assert response fields match input
+        assert created_data.get("title") == job_request_payload["title"]
+        assert created_data.get("description") == job_request_payload["description"]
+    finally:
+        # Clean up: delete created job request if exists
+        if created_request_id:
+            resp_delete = requests.delete(
+                f"{BASE_URL}{REQUESTS_ENDPOINT}/{created_request_id}",
+                headers=headers,
+                timeout=TIMEOUT
+            )
+            # Allow 200 or 204 as successful deletion
+            assert resp_delete.status_code in [200, 204], f"Failed to delete job request in cleanup: {resp_delete.text}"
+
+test_post_api_requests_create_new_job_request()

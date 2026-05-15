@@ -1,0 +1,411 @@
+version: "2"
+type: backend
+tech_stack:
+  - node.js
+  - express
+  - sqlite3
+  - socket.io
+  - jsonwebtoken
+  - bcryptjs
+  - nodemailer
+  - multer
+  - passport (Google OAuth)
+features:
+  - name: Authentication
+    description: User registration with email verification, login, and Google OAuth
+    files:
+      - server.js
+    endpoints:
+      - method: POST
+        path: /api/register
+        description: Create account and send verification code
+        auth_required: false
+        request_schema:
+          body:
+            email: string
+            password: string
+            name: string
+        response_schema:
+          "201": Account created, check email
+          "400": Validation error
+          "409": Email already registered
+      - method: POST
+        path: /api/verify-email
+        description: Verify 6-digit email code
+        auth_required: false
+        request_schema:
+          body:
+            email: string
+            code: string
+        response_schema:
+          "200": Verified with JWT token
+          "400": Invalid or expired code
+      - method: POST
+        path: /api/resend-code
+        description: Resend verification code
+        auth_required: false
+        request_schema:
+          body:
+            email: string
+        response_schema:
+          "200": New code sent
+          "404": Email not found
+      - method: POST
+        path: /api/login
+        description: Login with email and password
+        auth_required: false
+        request_schema:
+          body:
+            email: string
+            password: string
+        response_schema:
+          "200": User data and JWT token
+          "401": Invalid credentials
+          "403": Account not verified
+  - name: User Profile
+    description: Manage authenticated user profile and settings
+    files:
+      - server.js
+    endpoints:
+      - method: GET
+        path: /api/me
+        description: Get current user data
+        auth_required: true
+        response_schema:
+          "200": User object
+          "404": User not found
+      - method: PUT
+        path: /api/me/role
+        description: Set user role
+        auth_required: true
+        request_schema:
+          body:
+            role: string (worker|client|company)
+        response_schema:
+          "200": Role updated
+          "400": Invalid role
+      - method: PUT
+        path: /api/me/status
+        description: Change worker status
+        auth_required: true
+        request_schema:
+          body:
+            status: string (available|busy|unavailable)
+        response_schema:
+          "200": Status updated
+          "400": Invalid status
+      - method: DELETE
+        path: /api/me
+        description: Delete own account
+        auth_required: true
+        response_schema:
+          "200": Account deleted
+      - method: POST
+        path: /api/me/avatar
+        description: Upload profile picture
+        auth_required: true
+        request_schema:
+          body:
+            avatar: file (image)
+        response_schema:
+          "200": Avatar uploaded
+          "400": No image received
+  - name: Role Profiles
+    description: Create and manage worker, client, and company profiles
+    files:
+      - server.js
+    endpoints:
+      - method: GET
+        path: /api/profile/worker
+        description: Get own worker profile
+        auth_required: true
+        response_schema:
+          "200": Worker profile
+          "404": Profile not found
+      - method: GET
+        path: /api/profile/client
+        description: Get own client profile
+        auth_required: true
+        response_schema:
+          "200": Client profile
+          "404": Profile not found
+      - method: GET
+        path: /api/profile/company
+        description: Get own company profile
+        auth_required: true
+        response_schema:
+          "200": Company profile
+          "404": Profile not found
+      - method: POST
+        path: /api/profile/worker
+        description: Create or update worker profile
+        auth_required: true
+        request_schema:
+          body:
+            full_name: string
+            cedula: string (optional)
+            university: string
+            degree: string
+            work_type: string
+            bio: string (optional)
+            location: string
+            facebook: string (optional)
+            instagram: string (optional)
+            whatsapp: string (optional)
+        response_schema:
+          "200": Profile saved
+          "400": Validation error
+      - method: POST
+        path: /api/profile/client
+        description: Create or update client profile
+        auth_required: true
+        request_schema:
+          body:
+            full_name: string
+            location: string
+            work_needed: string (optional)
+            facebook: string (optional)
+            instagram: string (optional)
+            whatsapp: string (optional)
+        response_schema:
+          "200": Profile saved
+          "400": Validation error
+      - method: POST
+        path: /api/profile/company
+        description: Create or update company profile
+        auth_required: true
+        request_schema:
+          body:
+            company_name: string
+            location: string
+            service_needed: string (optional)
+            facebook: string (optional)
+            instagram: string (optional)
+            whatsapp: string (optional)
+        response_schema:
+          "200": Profile saved
+          "400": Validation error
+  - name: Workers Directory
+    description: Public directory to browse and search workers
+    files:
+      - server.js
+    endpoints:
+      - method: GET
+        path: /api/workers
+        description: List workers with optional filters
+        auth_required: false
+        request_schema:
+          query:
+            work_type: string (optional)
+            location: string (optional)
+        response_schema:
+          "200": Array of workers with ratings
+      - method: GET
+        path: /api/workers/available
+        description: List only available workers
+        auth_required: false
+        response_schema:
+          "200": Array of available workers
+      - method: GET
+        path: /api/workers/:id
+        description: Get specific worker profile
+        auth_required: false
+        response_schema:
+          "200": Worker profile with stats
+          "404": Worker not found
+  - name: Job Requests
+    description: Create and manage job requests
+    files:
+      - server.js
+    endpoints:
+      - method: GET
+        path: /api/requests
+        description: List own requests
+        auth_required: true
+        response_schema:
+          "200": Array of requests
+      - method: POST
+        path: /api/requests
+        description: Create new request
+        auth_required: true
+        request_schema:
+          body:
+            title: string
+            description: string
+            work_type: string
+            location: string
+        response_schema:
+          "201": Request created
+          "400": Missing fields
+      - method: PUT
+        path: /api/requests/:id
+        description: Update request status
+        auth_required: true
+        request_schema:
+          body:
+            status: string (available|in_progress|completed)
+            worker_id: number (optional)
+        response_schema:
+          "200": Status updated
+          "404": Not found or no permission
+      - method: DELETE
+        path: /api/requests/:id
+        description: Delete own request
+        auth_required: true
+        response_schema:
+          "200": Request deleted
+          "404": Not found
+      - method: POST
+        path: /api/requests/send
+        description: Send request to specific worker
+        auth_required: true
+        request_schema:
+          body:
+            worker_id: number
+            title: string
+            description: string
+            work_type: string
+            location: string
+        response_schema:
+          "201": Request sent
+          "404": Worker not found
+          "409": Worker unavailable
+      - method: PUT
+        path: /api/requests/:id/accept
+        description: Worker accepts request
+        auth_required: true
+        response_schema:
+          "200": Request accepted
+          "404": Not found
+      - method: PUT
+        path: /api/requests/:id/reject
+        description: Worker rejects request
+        auth_required: true
+        response_schema:
+          "200": Request rejected
+          "404": Not found
+      - method: GET
+        path: /api/requests/available
+        description: List available requests from clients
+        auth_required: false
+        response_schema:
+          "200": Array of available requests
+      - method: GET
+        path: /api/requests/company
+        description: List available requests from companies
+        auth_required: false
+        response_schema:
+          "200": Array of available requests
+      - method: GET
+        path: /api/requests/completed
+        description: List completed requests for reviewing
+        auth_required: true
+        response_schema:
+          "200": Array of completed requests
+  - name: Reviews
+    description: Leave and view worker reviews
+    files:
+      - server.js
+    endpoints:
+      - method: POST
+        path: /api/reviews
+        description: Submit review for worker
+        auth_required: true
+        request_schema:
+          body:
+            worker_id: number
+            job_request_id: number (optional)
+            rating: number (1-5)
+            comment: string (optional)
+        response_schema:
+          "201": Review published
+          "400": Invalid rating
+      - method: GET
+        path: /api/reviews/:workerId
+        description: Get reviews for a worker
+        auth_required: false
+        response_schema:
+          "200": Array of reviews
+      - method: GET
+        path: /api/reviews/check/:workerId/:jobId
+        description: Check if user already reviewed
+        auth_required: true
+        response_schema:
+          "200": already_reviewed boolean
+  - name: Notifications
+    description: Real-time and REST notifications
+    files:
+      - server.js
+    endpoints:
+      - method: GET
+        path: /api/notifications
+        description: Get user notifications
+        auth_required: true
+        response_schema:
+          "200": Array of notifications
+      - method: GET
+        path: /api/notifications/unread-count
+        description: Get unread count
+        auth_required: true
+        response_schema:
+          "200": count number
+      - method: PUT
+        path: /api/notifications/:id/read
+        description: Mark notification as read
+        auth_required: true
+        response_schema:
+          "200": Marked as read
+      - method: PUT
+        path: /api/notifications/read-all
+        description: Mark all as read
+        auth_required: true
+        response_schema:
+          "200": All marked as read
+  - name: Stats
+    description: Public market statistics
+    files:
+      - server.js
+    endpoints:
+      - method: GET
+        path: /api/stats
+        description: Get platform statistics
+        auth_required: false
+        response_schema:
+          "200": Array of stats objects
+  - name: Listings
+    description: Public job postings
+    files:
+      - server.js
+    endpoints:
+      - method: GET
+        path: /api/listings
+        description: List all public postings
+        auth_required: false
+        response_schema:
+          "200": Array of listings
+      - method: POST
+        path: /api/listings
+        description: Create new listing
+        auth_required: true
+        request_schema:
+          body:
+            type: string
+            title: string
+            description: string
+            contact: string
+        response_schema:
+          "201": Listing created
+          "400": Missing fields
+known_limitations:
+  - issue: Email verification codes sent via Nodemailer may fail if Gmail credentials are invalid
+    location: server.js, mailer.js
+    impact: Users cannot complete registration
+  - issue: No rate limiting on login or register endpoints
+    location: server.js
+    impact: Potential brute force attacks
+  - issue: JWT tokens stored in localStorage on client side
+    location: js/auth.js
+    impact: Vulnerable to XSS attacks
+  - issue: File upload has no virus scanning
+    location: server.js (multer config)
+    impact: Malicious files could be uploaded

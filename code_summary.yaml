@@ -1,0 +1,52 @@
+[
+  {
+    "id": "TC001",
+    "title": "post api register user registration with email verification",
+    "description": "Test the user registration endpoint to ensure new users can register successfully and receive an email verification code."
+  },
+  {
+    "id": "TC002",
+    "title": "post api verify email email verification process",
+    "description": "Verify that the email verification endpoint correctly validates the verification code and activates the user account."
+  },
+  {
+    "id": "TC003",
+    "title": "post api resend code resend email verification code",
+    "description": "Ensure that the resend code endpoint sends a new verification code email to the user when requested."
+  },
+  {
+    "id": "TC004",
+    "title": "post api login user login with valid credentials",
+    "description": "Test the login endpoint to confirm users can log in with valid credentials and receive a JWT token."
+  },
+  {
+    "id": "TC005",
+    "title": "get api me get authenticated user profile",
+    "description": "Verify that the authenticated user can retrieve their profile information using the /api/me endpoint."
+  },
+  {
+    "id": "TC006",
+    "title": "put api me role update user role",
+    "description": "Test updating the authenticated user's role via the /api/me/role endpoint and verify the change is persisted."
+  },
+  {
+    "id": "TC007",
+    "title": "delete api me delete authenticated user account",
+    "description": "Ensure that the authenticated user can delete their account using the /api/me DELETE endpoint and that data is removed."
+  },
+  {
+    "id": "TC008",
+    "title": "get api workers get public workers directory",
+    "description": "Test the public endpoint to retrieve the list of workers without authentication."
+  },
+  {
+    "id": "TC009",
+    "title": "post api requests create new job request",
+    "description": "Verify that authenticated users can create new job requests using the /api/requests POST endpoint."
+  },
+  {
+    "id": "TC010",
+    "title": "get api stats get public platform statistics",
+    "description": "Test the public statistics endpoint to ensure it returns accurate platform statistics without authentication."
+  }
+]

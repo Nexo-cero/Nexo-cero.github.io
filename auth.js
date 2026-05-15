@@ -1,571 +1,380 @@
-/**
- * js/auth.js  —  BoscasExpress v2.0
- * ─────────────────────────────────────────────────────────────
- * Maneja todo el flujo de autenticación:
- *   1. Registro  → envía código al correo
- *   2. Verificación → modal con 6 inputs
- *   3. Selección de rol → pantalla post-verificación
- *   4. Login  → sesión con JWT
- *   5. Menú de perfil → foto + nombre + estado + opciones
- * ─────────────────────────────────────────────────────────────
- */
+/* js/admin.js — BoscasExpress v2.1
+   Panel de administracion: verificaciones, usuarios, estadisticas */
 
-const AUTH_KEY = 'boscas_auth';
+let currentVerifUserId = null;
 
-/* ══════════════════════════════════════════════════════════════
-   SESIÓN
-   ══════════════════════════════════════════════════════════════ */
+const LEVEL_LABELS = { basic: 'Básico', verified: 'Verificado', trusted: 'Confiable' };
+const DOC_TYPE_LABELS = {
+    cedula_front: 'Cédula frontal', cedula_back: 'Cédula trasera',
+    diploma: 'Diploma', record_policivo: 'Récord policivo',
+    ruc: 'RUC', comercial_license: 'Licencia comercial'
+};
+const STATUS_LABELS = { pending: 'Pendiente', approved: 'Aprobado', rejected: 'Rechazado' };
 
-function setAuth(data)    { localStorage.setItem(AUTH_KEY, JSON.stringify(data)); }
-function clearAuth()      { localStorage.removeItem(AUTH_KEY); }
-function getAuth()        {
-    try { return JSON.parse(localStorage.getItem(AUTH_KEY)); } catch { return null; }
-}
-function getToken()       { return getAuth()?.token || null; }
-function getCurrentUser() { return getAuth()?.user  || null; }
-function getAuthHeaders() {
-    const t = getToken();
-    return t ? { Authorization: `Bearer ${t}` } : {};
+document.addEventListener('DOMContentLoaded', initAdmin);
+
+function initAdmin() {
+    initAuth();
+    initAdminNav();
+    checkAccess();
 }
 
-/* ══════════════════════════════════════════════════════════════
-   MODAL DE VERIFICACIÓN — inputs de un solo dígito
-   ══════════════════════════════════════════════════════════════ */
+function checkAccess() {
+    const user = getCurrentUser();
+    const token = getToken();
 
-/**
- * Abre el modal de verificación de correo.
- * @param {string} email - Correo al que se envió el código.
- */
-function openVerifyModal(email) {
-    document.getElementById('verifyEmailLabel').textContent = email;
-    document.getElementById('verifyModal').classList.remove('hidden');
-    document.getElementById('verifyModal').dataset.email = email;
-    // Limpiar inputs y enfocar el primero
-    document.querySelectorAll('.code-input').forEach(i => i.value = '');
-    document.querySelector('.code-input').focus();
-    document.getElementById('verifyError').textContent = '';
-}
-
-function closeVerifyModal() {
-    document.getElementById('verifyModal').classList.add('hidden');
-}
-
-/** Navega entre los inputs del código al escribir */
-function initCodeInputs() {
-    const inputs = document.querySelectorAll('.code-input');
-    inputs.forEach((input, idx) => {
-        input.addEventListener('input', () => {
-            input.value = input.value.replace(/\D/g, '').slice(-1);
-            if (input.value && idx < inputs.length - 1) {
-                inputs[idx + 1].focus();
-            }
-            // Auto-submit si todos están llenos
-            const code = [...inputs].map(i => i.value).join('');
-            if (code.length === 6) submitVerifyCode();
-        });
-
-        input.addEventListener('keydown', (e) => {
-            if (e.key === 'Backspace' && !input.value && idx > 0) {
-                inputs[idx - 1].focus();
-            }
-        });
-
-        // Permitir pegar el código completo
-        input.addEventListener('paste', (e) => {
-            e.preventDefault();
-            const pasted = e.clipboardData.getData('text').replace(/\D/g, '').slice(0, 6);
-            [...pasted].forEach((char, i) => {
-                if (inputs[i]) inputs[i].value = char;
-            });
-            if (pasted.length === 6) submitVerifyCode();
-            else inputs[Math.min(pasted.length, 5)].focus();
-        });
-    });
-}
-
-/** Recoge el código y lo envía al servidor */
-async function submitVerifyCode() {
-    const email = document.getElementById('verifyModal').dataset.email;
-    const code  = [...document.querySelectorAll('.code-input')].map(i => i.value).join('');
-    const errorEl = document.getElementById('verifyError');
-    const btn     = document.getElementById('btnVerify');
-
-    if (code.length < 6) {
-        errorEl.textContent = 'Ingresa los 6 dígitos del código.';
+    if (!user || !token || isTokenExpired(token) || !user.is_admin) {
+        document.getElementById('adminLoading')?.classList.add('hidden');
+        document.getElementById('adminContent')?.classList.add('hidden');
+        document.getElementById('stateNoAccess')?.classList.remove('hidden');
+        if (user) updateNavProfile(user);
         return;
     }
 
-    btn.disabled = true;
-    btn.textContent = 'Verificando...';
-    errorEl.textContent = '';
+    updateNavProfile(user);
+    document.getElementById('adminLoading')?.classList.add('hidden');
+    document.getElementById('adminContent')?.classList.remove('hidden');
 
-    try {
-        const res    = await fetch('/api/verify-email', {
-            method:  'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body:    JSON.stringify({ email, code })
-        });
-        const result = await res.json();
+    // Load default section based on hash
+    handleAdminHash();
+    window.addEventListener('hashchange', handleAdminHash);
+}
 
-        if (!res.ok) {
-            errorEl.textContent = result.message || 'Código incorrecto.';
-            btn.disabled = false;
-            btn.textContent = 'Confirmar';
-            return;
-        }
-
-        // Verificación exitosa
-        setAuth({ user: result.user, token: result.token });
-        closeVerifyModal();
-
-        // Si no tiene rol aún → mostrar selector de rol
-        if (!result.user.role) {
-            openRoleModal();
-        } else {
-            updateNavProfile(result.user);
-            showToast('¡Bienvenido a BoscasExpress! 🎉', 'success');
-        }
-
-    } catch {
-        errorEl.textContent = 'Error de conexión. Intenta nuevamente.';
-        btn.disabled = false;
-        btn.textContent = 'Confirmar';
+function handleAdminHash() {
+    const hash = window.location.hash.replace('#', '');
+    if (hash === 'usuarios') {
+        showAdminSection('usuarios');
+        loadUsers();
+    } else if (hash === 'estadisticas') {
+        showAdminSection('estadisticas');
+        loadAdminStats();
+    } else {
+        showAdminSection('verificaciones');
+        loadVerificationRequests();
     }
 }
 
-/** Reenviar código */
-async function resendCode() {
-    const email   = document.getElementById('verifyModal').dataset.email;
-    const errorEl = document.getElementById('verifyError');
+function showAdminSection(sectionId) {
+    document.querySelectorAll('.admin-section').forEach(s => s.classList.add('hidden'));
+    document.getElementById(`section-${sectionId}`)?.classList.remove('hidden');
+    document.querySelectorAll('.admin-nav-link').forEach(l => l.classList.remove('active'));
+    const link = document.querySelector(`.admin-nav-link[href="#${sectionId}"]`);
+    if (link) link.classList.add('active');
+}
 
-    try {
-        const res    = await fetch('/api/resend-code', {
-            method:  'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body:    JSON.stringify({ email })
+function initAdminNav() {
+    document.querySelectorAll('.admin-nav-link').forEach(link => {
+        link.addEventListener('click', (e) => {
+            e.preventDefault();
+            const section = link.getAttribute('href').replace('#', '');
+            window.location.hash = section;
         });
-        const result = await res.json();
-        errorEl.style.color = res.ok ? '#10b981' : '#ef4444';
-        errorEl.textContent  = result.message;
-        setTimeout(() => { errorEl.style.color = '#ef4444'; }, 4000);
-    } catch {
-        errorEl.textContent = 'Error al reenviar. Intenta nuevamente.';
-    }
-}
-
-/* ══════════════════════════════════════════════════════════════
-   MODAL DE SELECCIÓN DE ROL
-   ══════════════════════════════════════════════════════════════ */
-
-function openRoleModal() {
-    document.getElementById('roleModal').classList.remove('hidden');
-    document.querySelectorAll('.role-card').forEach(c => c.classList.remove('selected'));
-    document.getElementById('roleError').textContent = '';
-    document.getElementById('btnConfirmRole').disabled = true;
-}
-
-function closeRoleModal() {
-    document.getElementById('roleModal').classList.add('hidden');
-}
-
-function selectRole(role) {
-    document.querySelectorAll('.role-card').forEach(c => c.classList.remove('selected'));
-    document.querySelector(`.role-card[data-role="${role}"]`).classList.add('selected');
-    document.getElementById('btnConfirmRole').disabled = false;
-    document.getElementById('roleModal').dataset.selected = role;
-}
-
-async function confirmRole() {
-    const role    = document.getElementById('roleModal').dataset.selected;
-    const errorEl = document.getElementById('roleError');
-    const btn     = document.getElementById('btnConfirmRole');
-
-    if (!role) return;
-    btn.disabled = true;
-    btn.textContent = 'Guardando...';
-
-    try {
-        const res    = await fetch('/api/me/role', {
-            method:  'PUT',
-            headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
-            body:    JSON.stringify({ role })
-        });
-        const result = await res.json();
-
-        if (!res.ok) {
-            errorEl.textContent = result.message;
-            btn.disabled = false;
-            btn.textContent = 'Confirmar';
-            return;
-        }
-
-        // Actualizar usuario en sesión
-        const auth = getAuth();
-        auth.user.role = role;
-        setAuth(auth);
-
-        closeRoleModal();
-        updateNavProfile(auth.user);
-
-        // Si estamos en profile.html → recargar para mostrar el nuevo formulario
-        const currentPage = window.location.pathname.split('/').pop();
-        if (currentPage === 'profile.html') {
-            showToast('Rol actualizado.', 'success');
-            setTimeout(() => { window.location.reload(); }, 500);
-        } else {
-            showToast('¡Cuenta creada! Completa tu perfil.', 'success');
-            setTimeout(() => { window.location.href = 'profile.html'; }, 600);
-        }
-
-    } catch {
-        errorEl.textContent = 'Error de conexión.';
-        btn.disabled = false;
-        btn.textContent = 'Confirmar';
-    }
-}
-
-/* ══════════════════════════════════════════════════════════════
-   NAVEGACIÓN — menú de perfil
-   ══════════════════════════════════════════════════════════════ */
-
-const ROLE_LABELS = {
-    worker:  'Trabajador',
-    client:  'Solicitante',
-    company: 'Empresa'
-};
-
-const STATUS_LABELS = {
-    available:   { text: 'Disponible',    color: '#10b981' },
-    busy:        { text: 'Ocupado',        color: '#f59e0b' },
-    unavailable: { text: 'No disponible', color: '#ef4444' }
-};
-
-/**
- * Cambia el botón "Iniciar sesión" por el menú de perfil del usuario.
- */
-function updateNavProfile(user) {
-    const navArea = document.getElementById('navAuthArea');
-    if (!navArea) return;
-
-    const status  = user.status || 'available';
-    const sl      = STATUS_LABELS[status];
-    const initial = (user.name || '?')[0].toUpperCase();
-
-    navArea.innerHTML = `
-        <div class="nav-profile" id="navProfile">
-            <button class="nav-profile-btn" onclick="toggleProfileMenu()" aria-expanded="false">
-                <div class="nav-avatar" style="background: var(--accent);">
-                    ${user.avatar_url
-                        ? `<img src="${user.avatar_url}" alt="${user.name}">`
-                        : `<span>${initial}</span>`
-                    }
-                </div>
-                <div class="nav-profile-info">
-                    <span class="nav-profile-label">Mi perfil</span>
-                    <span class="nav-profile-name">${user.name}</span>
-                    <span class="nav-profile-status" style="color:${sl.color};">
-                        <span class="status-dot" style="background:${sl.color};"></span>
-                        ${sl.text}
-                    </span>
-                </div>
-                <svg class="chevron" width="14" height="14" viewBox="0 0 24 24" fill="none"
-                     stroke="currentColor" stroke-width="2.5">
-                    <polyline points="6 9 12 15 18 9"/>
-                </svg>
-            </button>
-
-            <div class="profile-dropdown hidden" id="profileDropdown">
-                <div class="dropdown-header">
-                    <p class="dd-name">${user.name}</p>
-                    <p class="dd-email">${user.email || ''}</p>
-                    <p class="dd-role">${ROLE_LABELS[user.role] || 'Sin rol'}</p>
-                </div>
-
-                <div class="dropdown-section">
-                    <p class="dropdown-label">Mi estado</p>
-                    <button class="dd-status-btn ${status === 'available'   ? 'active' : ''}"
-                            onclick="changeStatus('available')">
-                        <span class="sdot" style="background:#10b981;"></span> Disponible
-                    </button>
-                    <button class="dd-status-btn ${status === 'busy'        ? 'active' : ''}"
-                            onclick="changeStatus('busy')">
-                        <span class="sdot" style="background:#f59e0b;"></span> Ocupado
-                    </button>
-                    <button class="dd-status-btn ${status === 'unavailable' ? 'active' : ''}"
-                            onclick="changeStatus('unavailable')">
-                        <span class="sdot" style="background:#ef4444;"></span> No disponible
-                    </button>
-                </div>
-
-                <div class="dropdown-section">
-                    <a class="dd-link" href="profile.html">Mi perfil</a>
-                    <a class="dd-link" id="ddChangeRole" onclick="openRoleModal()">Cambiar rol</a>
-                </div>
-
-                <div class="dropdown-section dropdown-danger">
-                    <button class="dd-link danger" onclick="confirmDeleteAccount()">
-                        Eliminar perfil
-                    </button>
-                    <button class="dd-link logout" onclick="logout()">
-                        Cerrar sesión
-                    </button>
-                </div>
-            </div>
-        </div>
-    `;
-}
-
-/** Mostrar / ocultar el menú desplegable */
-function toggleProfileMenu() {
-    const dropdown = document.getElementById('profileDropdown');
-    const btn      = document.querySelector('.nav-profile-btn');
-    if (!dropdown) return;
-    const isOpen = !dropdown.classList.contains('hidden');
-    dropdown.classList.toggle('hidden', isOpen);
-    btn?.setAttribute('aria-expanded', String(!isOpen));
-}
-
-/** Cerrar menú al hacer clic fuera */
-function initOutsideClick() {
-    document.addEventListener('click', (e) => {
-        const profile = document.getElementById('navProfile');
-        if (profile && !profile.contains(e.target)) {
-            document.getElementById('profileDropdown')?.classList.add('hidden');
-        }
     });
 }
 
-/** Cambiar estado del trabajador */
-async function changeStatus(status) {
+/* ═════════════════════════════════════════════════
+   VERIFICACIONES
+   ═════════════════════════════════════════════════ */
+
+async function loadVerificationRequests() {
+    const tbody = document.getElementById('verifTableBody');
+    if (!tbody) return;
+    tbody.innerHTML = '<tr><td colspan="5" class="message">Cargando...</td></tr>';
+
+    const filter = document.getElementById('verifFilter')?.value || 'pending';
+
     try {
-        const res = await fetch('/api/me/status', {
-            method:  'PUT',
-            headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
-            body:    JSON.stringify({ status })
-        });
-        if (!res.ok) return;
-
-        const auth  = getAuth();
-        auth.user.status = status;
-        setAuth(auth);
-        updateNavProfile(auth.user);
-
-        const label = STATUS_LABELS[status].text;
-        showToast(`Estado cambiado a: ${label}`, 'success');
-
-    } catch {
-        showToast('No se pudo actualizar el estado.', 'error');
-    }
-}
-
-/** Confirmar eliminación de cuenta */
-function confirmDeleteAccount() {
-    const modal = document.getElementById('deleteModal');
-    if (modal) modal.classList.remove('hidden');
-}
-
-async function deleteAccount() {
-    try {
-        const res = await fetch('/api/me', {
-            method:  'DELETE',
+        const res = await fetch(`/api/admin/verification-requests?status=${filter}`, {
             headers: getAuthHeaders()
         });
-        if (res.ok) {
-            clearAuth();
-            showToast('Cuenta eliminada.', 'success');
-            setTimeout(() => { window.location.href = 'index.html'; }, 1500);
-        }
-    } catch {
-        showToast('Error al eliminar la cuenta.', 'error');
-    }
-}
+        if (!res.ok) throw new Error();
+        const requests = await res.json();
 
-/* ══════════════════════════════════════════════════════════════
-   REGISTRO
-   ══════════════════════════════════════════════════════════════ */
-
-async function register(event) {
-    event.preventDefault();
-    const form = event.target;
-    const btn  = form.querySelector('button[type="submit"]');
-    const msgEl = document.getElementById('registerMessage');
-    msgEl.textContent = '';
-
-    const name     = form.name.value.trim();
-    const email    = form.email.value.trim();
-    const password = form.password.value.trim();
-
-    if (!name || !email || !password) {
-        msgEl.textContent = 'Completa todos los campos.';
-        return;
-    }
-    if (password.length < 6) {
-        msgEl.textContent = 'La contraseña debe tener al menos 6 caracteres.';
-        return;
-    }
-
-    btn.disabled = true;
-    btn.textContent = 'Creando cuenta...';
-
-    try {
-        const res    = await fetch('/api/register', {
-            method:  'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body:    JSON.stringify({ name, email, password })
-        });
-        const result = await res.json();
-
-        if (!res.ok) {
-            msgEl.textContent = result.message || 'No se pudo crear la cuenta.';
-            btn.disabled = false;
-            btn.textContent = 'Crear cuenta';
+        if (!requests.length) {
+            tbody.innerHTML = '<tr><td colspan="5" class="message">No hay solicitudes.</td></tr>';
             return;
         }
 
-        form.reset();
-        openVerifyModal(email);
-
+        tbody.innerHTML = requests.map(r => `
+            <tr>
+                <td><strong>${r.name}</strong></td>
+                <td>${r.email}</td>
+                <td><span class="role-tag">${ROLE_LABELS[r.role] || r.role || 'Sin rol'}</span></td>
+                <td><span class="vbadge vbadge-${r.level || 'basic'}">${LEVEL_LABELS[r.level] || r.level || 'Básico'}</span></td>
+                <td>
+                    <button class="btn btn-sm btn-primary" onclick="openVerifDetail(${r.user_id})">Revisar</button>
+                </td>
+            </tr>
+        `).join('');
     } catch {
-        msgEl.textContent = 'Error de conexión con el servidor.';
-        btn.disabled = false;
-        btn.textContent = 'Crear cuenta';
+        tbody.innerHTML = '<tr><td colspan="5" class="message">Error al cargar solicitudes.</td></tr>';
     }
 }
 
-/* ══════════════════════════════════════════════════════════════
-   LOGIN
-   ══════════════════════════════════════════════════════════════ */
+async function openVerifDetail(userId) {
+    currentVerifUserId = userId;
+    const modal = document.getElementById('verifDetailModal');
+    const nameEl = document.getElementById('verifDetailName');
+    const content = document.getElementById('verifDetailContent');
+    const actions = document.getElementById('verifDetailActions');
+    const msg = document.getElementById('verifDetailMsg');
+    msg.textContent = '';
 
-async function login(event) {
-    event.preventDefault();
-    const form  = event.target;
-    const btn   = form.querySelector('button[type="submit"]');
-    const msgEl = document.getElementById('loginMessage');
-    msgEl.textContent = '';
-
-    const email    = form.email.value.trim();
-    const password = form.password.value.trim();
-
-    if (!email || !password) {
-        msgEl.textContent = 'Ingresa correo y contraseña.';
-        return;
-    }
-
-    btn.disabled = true;
-    btn.textContent = 'Ingresando...';
+    content.innerHTML = '<p class="message">Cargando...</p>';
+    actions.classList.add('hidden');
+    modal.classList.remove('hidden');
 
     try {
-        const res    = await fetch('/api/login', {
-            method:  'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body:    JSON.stringify({ email, password })
+        const res = await fetch(`/api/admin/verification-requests/${userId}`, {
+            headers: getAuthHeaders()
         });
-        const result = await res.json();
+        if (!res.ok) throw new Error();
+        const data = await res.json();
 
-        if (!res.ok) {
-            // Cuenta no verificada → abrir modal de verificación
-            if (result.needsVerification) {
-                openVerifyModal(result.email);
-                btn.disabled = false;
-                btn.textContent = 'Ingresar';
-                return;
-            }
-            msgEl.textContent = result.message || 'Error de autenticación.';
-            btn.disabled = false;
-            btn.textContent = 'Ingresar';
-            return;
-        }
+        nameEl.textContent = data.user.name;
 
-        setAuth({ user: result.user, token: result.token });
-        updateNavProfile(result.user);
-
-        // Si no tiene rol → seleccionar
-        if (!result.user.role) {
-            openRoleModal();
+        let docsHtml = '';
+        if (data.documents && data.documents.length) {
+            docsHtml = data.documents.map(d => `
+                <div class="vdoc-card" style="margin-bottom:0.5rem;">
+                    <div class="vdoc-info">
+                        <p class="vdoc-label">${DOC_TYPE_LABELS[d.doc_type] || d.doc_type}</p>
+                        <span class="vdoc-status" style="color:${d.status === 'approved' ? '#10b981' : d.status === 'rejected' ? '#ef4444' : '#f59e0b'}">
+                            ${STATUS_LABELS[d.status] || d.status}
+                        </span>
+                    </div>
+                    <div class="vdoc-upload">
+                        <a href="${d.file_path}" target="_blank" class="btn btn-sm btn-outline">Ver archivo</a>
+                    </div>
+                    ${d.notes ? `<p class="vdoc-notes">${d.notes}</p>` : ''}
+                </div>
+            `).join('');
         } else {
-            showToast(`¡Bienvenido de nuevo, ${result.user.name}!`, 'success');
+            docsHtml = '<p class="message">Sin documentos subidos.</p>';
         }
 
-    } catch {
-        msgEl.textContent = 'No se pudo conectar con el servidor.';
-        btn.disabled = false;
-        btn.textContent = 'Ingresar';
-    }
-}
-
-/* ══════════════════════════════════════════════════════════════
-   LOGOUT
-   ══════════════════════════════════════════════════════════════ */
-
-function logout() {
-    clearAuth();
-    const navArea = document.getElementById('navAuthArea');
-    if (navArea) {
-        navArea.innerHTML = `
-            <a class="btn-nav-login" href="#login">Iniciar sesión</a>
+        content.innerHTML = `
+            <div class="verif-detail-info">
+                <p><strong>Email:</strong> ${data.user.email}</p>
+                <p><strong>Rol:</strong> ${ROLE_LABELS[data.user.role] || data.user.role || 'Sin rol'}</p>
+                <p><strong>Registrado:</strong> ${new Date(data.user.created_at).toLocaleDateString('es-PA')}</p>
+                ${data.verification ? `<p><strong>Cedula:</strong> ${data.verification.cedula || 'No proporcionada'} ${data.verification.cedula_validated ? '(formato valido)' : '(formato no validado)'}</p>` : ''}
+            </div>
+            <div class="verif-detail-docs">
+                <h3>Documentos</h3>
+                ${docsHtml}
+            </div>
         `;
+
+        // Show actions only for pending requests
+        const hasPending = data.documents && data.documents.some(d => d.status === 'pending');
+        if (hasPending) {
+            actions.classList.remove('hidden');
+        } else {
+            actions.classList.add('hidden');
+        }
+    } catch {
+        content.innerHTML = '<p class="message">Error al cargar detalle.</p>';
     }
-    showToast('Sesión cerrada correctamente.', 'success');
-    // Cerrar modal delete si estaba abierto
-    document.getElementById('deleteModal')?.classList.add('hidden');
 }
 
-/* ══════════════════════════════════════════════════════════════
-   TOAST (notificación flotante)
-   ══════════════════════════════════════════════════════════════ */
+function closeVerifDetail() {
+    document.getElementById('verifDetailModal').classList.add('hidden');
+    currentVerifUserId = null;
+}
 
-function showToast(message, type = 'success') {
-    const existing = document.getElementById('toastNotif');
-    if (existing) existing.remove();
+async function approveVerification() {
+    if (!currentVerifUserId) return;
+    const notes = document.getElementById('verifAdminNotes')?.value || '';
+    const msg = document.getElementById('verifDetailMsg');
 
-    const toast = document.createElement('div');
-    toast.id        = 'toastNotif';
-    toast.className = `toast toast-${type}`;
+    try {
+        const res = await fetch(`/api/admin/verification-requests/${currentVerifUserId}/approve`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+            body: JSON.stringify({ notes })
+        });
+        const result = await res.json();
+        if (!res.ok) throw new Error(result.message);
+        showToast('Usuario verificado exitosamente.', 'success');
+        closeVerifDetail();
+        loadVerificationRequests();
+    } catch (err) {
+        msg.textContent = err.message || 'Error al aprobar.';
+    }
+}
+
+async function rejectVerification() {
+    if (!currentVerifUserId) return;
+    const reason = document.getElementById('verifAdminNotes')?.value || '';
+    const msg = document.getElementById('verifDetailMsg');
+
+    if (!reason) {
+        msg.textContent = 'Debes escribir un motivo de rechazo.';
+        return;
+    }
+
+    try {
+        const res = await fetch(`/api/admin/verification-requests/${currentVerifUserId}/reject`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+            body: JSON.stringify({ reason })
+        });
+        const result = await res.json();
+        if (!res.ok) throw new Error(result.message);
+        showToast('Solicitud rechazada.', 'success');
+        closeVerifDetail();
+        loadVerificationRequests();
+    } catch (err) {
+        msg.textContent = err.message || 'Error al rechazar.';
+    }
+}
+
+/* ═════════════════════════════════════════════════
+   USUARIOS
+   ═════════════════════════════════════════════════ */
+
+async function loadUsers() {
+    const tbody = document.getElementById('userTableBody');
+    if (!tbody) return;
+    tbody.innerHTML = '<tr><td colspan="8" class="message">Cargando...</td></tr>';
+
+    const search = document.getElementById('userSearch')?.value || '';
+    const role = document.getElementById('userRoleFilter')?.value || '';
+
+    try {
+        let url = '/api/admin/users';
+        const params = [];
+        if (search) params.push(`search=${encodeURIComponent(search)}`);
+        if (role) params.push(`role=${encodeURIComponent(role)}`);
+        if (params.length) url += '?' + params.join('&');
+
+        const res = await fetch(url, { headers: getAuthHeaders() });
+        if (!res.ok) throw new Error();
+        const users = await res.json();
+
+        if (!users.length) {
+            tbody.innerHTML = '<tr><td colspan="8" class="message">No se encontraron usuarios.</td></tr>';
+            return;
+        }
+
+        tbody.innerHTML = users.map(u => `
+            <tr>
+                <td>${u.id}</td>
+                <td><strong>${u.name}</strong></td>
+                <td>${u.email}</td>
+                <td><span class="role-tag">${u.role || 'Sin rol'}</span></td>
+                <td><span class="status-tag" style="color:${u.is_suspended ? '#ef4444' : '#10b981'}">${u.is_suspended ? 'Suspendido' : 'Activo'}</span></td>
+                <td>${u.is_verified ? 'Si' : 'No'}</td>
+                <td>${u.is_admin ? 'Si' : '-'}</td>
+                <td class="admin-actions-cell">
+                    ${!u.is_admin ? `
+                        ${u.is_suspended
+                            ? `<button class="btn btn-sm btn-outline" onclick="unsuspendUser(${u.id})">Reactivar</button>`
+                            : `<button class="btn btn-sm btn-danger" onclick="suspendUser(${u.id})">Suspender</button>`
+                        }
+                    ` : '-'}
+                </td>
+            </tr>
+        `).join('');
+    } catch {
+        tbody.innerHTML = '<tr><td colspan="8" class="message">Error al cargar usuarios.</td></tr>';
+    }
+}
+
+async function suspendUser(userId) {
+    if (!confirm('Suspender este usuario? No podra iniciar sesion hasta que sea reactivado.')) return;
+    try {
+        const res = await fetch(`/api/admin/users/${userId}/suspend`, {
+            method: 'POST',
+            headers: getAuthHeaders()
+        });
+        if (!res.ok) throw new Error();
+        showToast('Usuario suspendido.', 'success');
+        loadUsers();
+    } catch {
+        showToast('Error al suspender.', 'error');
+    }
+}
+
+async function unsuspendUser(userId) {
+    if (!confirm('Reactivar este usuario?')) return;
+    try {
+        const res = await fetch(`/api/admin/users/${userId}/unsuspend`, {
+            method: 'POST',
+            headers: getAuthHeaders()
+        });
+        if (!res.ok) throw new Error();
+        showToast('Usuario reactivado.', 'success');
+        loadUsers();
+    } catch {
+        showToast('Error al reactivar.', 'error');
+    }
+}
+
+/* ═════════════════════════════════════════════════
+   ESTADISTICAS
+   ═════════════════════════════════════════════════ */
+
+async function loadAdminStats() {
+    const container = document.getElementById('adminStats');
+    if (!container) return;
+    container.innerHTML = '<p class="message">Cargando...</p>';
+
+    try {
+        const res = await fetch('/api/admin/stats', { headers: getAuthHeaders() });
+        if (!res.ok) throw new Error();
+        const stats = await res.json();
+
+        container.innerHTML = `
+            <div class="stat-card">
+                <p class="stat-number">${stats.total_users || 0}</p>
+                <p class="stat-label">Usuarios totales</p>
+            </div>
+            <div class="stat-card">
+                <p class="stat-number">${stats.total_workers || 0}</p>
+                <p class="stat-label">Trabajadores</p>
+            </div>
+            <div class="stat-card">
+                <p class="stat-number">${stats.total_clients || 0}</p>
+                <p class="stat-label">Solicitantes</p>
+            </div>
+            <div class="stat-card">
+                <p class="stat-number">${stats.total_companies || 0}</p>
+                <p class="stat-label">Empresas</p>
+            </div>
+            <div class="stat-card">
+                <p class="stat-number">${stats.verified_users || 0}</p>
+                <p class="stat-label">Verificados</p>
+            </div>
+            <div class="stat-card">
+                <p class="stat-number">${stats.pending_verifications || 0}</p>
+                <p class="stat-label">Pendientes revision</p>
+            </div>
+            <div class="stat-card">
+                <p class="stat-number">${stats.active_requests || 0}</p>
+                <p class="stat-label">Solicitudes activas</p>
+            </div>
+            <div class="stat-card">
+                <p class="stat-number">${stats.suspended_users || 0}</p>
+                <p class="stat-label">Suspendidos</p>
+            </div>
+        `;
+    } catch {
+        container.innerHTML = '<p class="message">Error al cargar estadisticas.</p>';
+    }
+}
+
+/* ═════════════════════════════════════════════════
+   TOAST
+   ═════════════════════════════════════════════════ */
+
+function showToast(message, type) {
+    const toast = document.getElementById('toastNotif');
+    if (!toast) return;
     toast.textContent = message;
-    document.body.appendChild(toast);
-
-    setTimeout(() => toast.classList.add('toast-show'), 10);
+    toast.className = `toast toast-${type || 'success'} toast-show`;
     setTimeout(() => {
         toast.classList.remove('toast-show');
-        setTimeout(() => toast.remove(), 300);
     }, 3500);
-}
-
-/* ══════════════════════════════════════════════════════════════
-   INICIALIZACIÓN
-   ══════════════════════════════════════════════════════════════ */
-
-function initAuth() {
-    // Formularios
-    document.getElementById('registerForm')?.addEventListener('submit', register);
-    document.getElementById('loginForm')?.addEventListener('submit', login);
-
-    // Verificación
-    document.getElementById('btnVerify')?.addEventListener('click', submitVerifyCode);
-    document.getElementById('btnResend')?.addEventListener('click', resendCode);
-    document.getElementById('btnCloseVerify')?.addEventListener('click', closeVerifyModal);
-
-    // Rol
-    document.getElementById('btnConfirmRole')?.addEventListener('click', confirmRole);
-    document.querySelectorAll('.role-card').forEach(card => {
-        card.addEventListener('click', () => selectRole(card.dataset.role));
-    });
-
-    // Eliminar cuenta
-    document.getElementById('btnConfirmDelete')?.addEventListener('click', deleteAccount);
-    document.getElementById('btnCancelDelete')?.addEventListener('click', () => {
-        document.getElementById('deleteModal')?.classList.add('hidden');
-    });
-
-    // Clic fuera cierra menú
-    initOutsideClick();
-
-    // Inputs del código
-    initCodeInputs();
-
-    // Restaurar sesión
-    const user = getCurrentUser();
-    if (user) {
-        updateNavProfile(user);
-    }
 }
